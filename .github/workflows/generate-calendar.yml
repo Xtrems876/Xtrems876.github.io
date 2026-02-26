@@ -1,0 +1,91 @@
+name: Generate Shopping Sundays Calendar
+
+on:
+  # Run every January 1st at 00:00 UTC
+  schedule:
+    - cron: '0 0 1 1 *'
+  
+  # Allow manual trigger
+  workflow_dispatch:
+  
+  # Run on push to main (for testing)
+  push:
+    branches:
+      - main
+    paths:
+      - 'scripts/generate_calendar.py'
+      - '.github/workflows/generate-calendar.yml'
+
+jobs:
+  generate-calendar:
+    runs-on: ubuntu-latest
+    
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+      
+      - name: Run calendar generation script
+        run: python scripts/generate_calendar.py
+      
+      - name: Check if calendar changed
+        id: check_changes
+        run: |
+          if git diff --quiet calendar.ics; then
+            echo "changed=false" >> $GITHUB_OUTPUT
+          else
+            echo "changed=true" >> $GITHUB_OUTPUT
+          fi
+      
+      - name: Configure Git
+        if: steps.check_changes.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+      
+      - name: Commit and push changes
+        if: steps.check_changes.outputs.changed == 'true'
+        run: |
+          git add calendar.ics shopping_sundays.json
+          git commit -m "chore: update shopping sundays calendar"
+          git push
+      
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+      
+      - name: Create build directory for Pages
+        run: |
+          mkdir -p _site
+          cp calendar.ics _site/
+          cp shopping_sundays.json _site/
+          cp README.md _site/index.md
+      
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '_site'
+      
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+      
+      - name: Create summary
+        run: |
+          echo "## Shopping Sundays Calendar Updated" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "✅ Calendar generated successfully" >> $GITHUB_STEP_SUMMARY
+          echo "📅 Calendar file: calendar.ics" >> $GITHUB_STEP_SUMMARY
+          echo "📄 Reference: shopping_sundays.json" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**GitHub Pages URL:** ${{ steps.deployment.outputs.page_url }}" >> $GITHUB_STEP_SUMMARY
